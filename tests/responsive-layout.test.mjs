@@ -26,7 +26,7 @@ test("scales overlay layout with the rendered game canvas", () => {
   assert.match(rule(".tip"), /font-size:\s*clamp\([^;]*cqi/);
 });
 
-test("uses the breakout canvas aspect ratio in the layout rules", () => {
-  assert.match(rule(".wrap"), /width:\s*min\(480px, 100%, max\(240px, calc\(\(100svh - 130px\) \* 0\.75\)\)\)/);
+test("uses the air hockey canvas aspect ratio in the layout rules", () => {
+  assert.match(rule(".wrap"), /width:\s*min\(480px, 100%, max\(240px, calc\(\(100svh - 35px\) \* 0\.75\)\)\)/);
   assert.doesNotMatch(gameComponent, /width: "min\(520px/);
 });

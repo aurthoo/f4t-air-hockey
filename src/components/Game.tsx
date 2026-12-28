@@ -1,26 +1,34 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  BALL_R,
+  W,
   H,
-  PADDLE_W,
   PLAY_L,
   PLAY_R,
-  PADDLE_Y,
-  ROW_COLORS,
-  TOP_H,
-  W,
+  PLAY_T,
+  PLAY_B,
+  PUCK_R,
+  PAD_R,
+  GOAL_HW,
+  WIN_SCORE,
+  DIFFICULTIES,
   createWorld,
-  launch,
-  prepareServe,
-  startWorld,
+  startMatch,
+  setDifficulty,
   step,
-  type BreakoutEvent,
-  type BreakoutWorld,
-  type GamePhase,
-  type GameResult,
-  type InputState,
-} from "../utils/breakout";
+  type AirHockeyWorld,
+  type AirHockeyEvent,
+  type AirHockeyResult,
+  type AirHockeyInput,
+  type DifficultyId,
+} from "../utils/airhockey";
 import { useGameStore } from "../store/gameStore";
+
+const BG_TOP = "#0d1226";
+const BG_MID = "#16244a";
+const TABLE_TOP = "#0e1a38";
+const TABLE_BOTTOM = "#12234d";
+
+const GOAL_FLASH_FRAMES = 26;
 
 function roundedRect(
   ctx: CanvasRenderingContext2D,
@@ -40,115 +48,190 @@ function roundedRect(
   ctx.closePath();
 }
 
-function drawBreakout(
+function drawAirHockey(
   ctx: CanvasRenderingContext2D,
-  world: BreakoutWorld,
+  world: AirHockeyWorld,
 ): void {
   const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, "#1d2a44");
-  bg.addColorStop(1, "#283a52");
+  bg.addColorStop(0, BG_TOP);
+  bg.addColorStop(0.55, BG_MID);
+  bg.addColorStop(1, "#1d2a55");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  ctx.fillStyle = "rgba(255,255,255,.06)";
   for (let i = 0; i < 30; i++) {
     const x = (i * 137) % W;
     const y = (i * 89 + 30) % H;
+    ctx.fillStyle = "rgba(255,255,255,.06)";
     ctx.fillRect(x, y, 2, 2);
   }
 
-  ctx.strokeStyle = "rgba(255,255,255,.25)";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(PLAY_L, H);
-  ctx.lineTo(PLAY_L, TOP_H);
-  ctx.lineTo(PLAY_R, TOP_H);
-  ctx.lineTo(PLAY_R, H);
+  // table surface
+  const table = ctx.createLinearGradient(0, PLAY_T, 0, PLAY_B);
+  table.addColorStop(0, TABLE_TOP);
+  table.addColorStop(1, TABLE_BOTTOM);
+  ctx.fillStyle = table;
+  roundedRect(ctx, PLAY_L, PLAY_T, PLAY_R - PLAY_L, PLAY_B - PLAY_T, 14);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(90,150,255,.55)";
+  ctx.lineWidth = 2;
   ctx.stroke();
 
-  for (const brick of world.bricks) {
-    if (!brick.alive) continue;
-    ctx.fillStyle = ROW_COLORS[brick.row % ROW_COLORS.length];
-    roundedRect(ctx, brick.x, brick.y, brick.w, brick.h, 4);
-    ctx.fill();
-    ctx.fillStyle = "rgba(255,255,255,.25)";
-    roundedRect(ctx, brick.x + 2, brick.y + 2, brick.w - 4, 4, 2);
-    ctx.fill();
-  }
-
-  ctx.save();
-  ctx.shadowColor = "#ffd76e";
-  ctx.shadowBlur = 12;
-  ctx.fillStyle = "#f0f4f8";
-  roundedRect(ctx, world.paddle.x, PADDLE_Y, PADDLE_W, 14, 7);
-  ctx.fill();
-  ctx.restore();
-
-  ctx.fillStyle = "#ff9f1c";
-  roundedRect(
-    ctx,
-    world.paddle.x + PADDLE_W / 2 - 14,
-    PADDLE_Y + 9,
-    28,
-    4,
-    2,
-  );
-  ctx.fill();
-
-  for (const point of world.trail) {
-    ctx.fillStyle = `rgba(255,215,110,${point.life * 0.35})`;
-    ctx.beginPath();
-    ctx.arc(
-      point.x,
-      point.y,
-      BALL_R * point.life * 0.8,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-  }
-
-  ctx.save();
-  ctx.shadowColor = "#fff";
-  ctx.shadowBlur = 10;
-  ctx.fillStyle = "#fff";
+  // center line and circle
+  const midY = H / 2;
+  ctx.setLineDash([9, 9]);
+  ctx.strokeStyle = "rgba(140,190,255,.28)";
+  ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.arc(world.ball.x, world.ball.y, BALL_R, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  ctx.moveTo(PLAY_L + 8, midY);
+  ctx.lineTo(PLAY_R - 8, midY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.arc(W / 2, midY, 56, 0, Math.PI * 2);
+  ctx.stroke();
 
-  for (const particle of world.particles) {
-    ctx.globalAlpha = Math.max(0, particle.life);
-    ctx.fillStyle = particle.color;
-    ctx.fillRect(particle.x, particle.y, particle.size, particle.size);
+  // goal mouths
+  const drawGoal = (top: boolean) => {
+    const goalY = top ? PLAY_T - 8 : PLAY_B - 12;
+    const gradient = ctx.createLinearGradient(0, goalY, 0, goalY + 36);
+    gradient.addColorStop(0, "rgba(53, 208, 255, 0.02)");
+    gradient.addColorStop(1, "rgba(53, 208, 255, 0.14)");
+    ctx.fillStyle = gradient;
+    roundedRect(ctx, W / 2 - GOAL_HW, goalY, GOAL_HW * 2, 40, 8);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,.35)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - GOAL_HW, top ? PLAY_T : PLAY_B);
+    ctx.lineTo(W / 2 + GOAL_HW, top ? PLAY_T : PLAY_B);
+    ctx.stroke();
+  };
+  drawGoal(true);
+  drawGoal(false);
+
+  // scoreboard
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = '800 30px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.fillStyle = "#35d0ff";
+  ctx.fillText(String(world.playerScore), W / 2 - 56, 28);
+  ctx.fillStyle = "#ff4d6d";
+  ctx.fillText(String(world.aiScore), W / 2 + 56, 28);
+  ctx.fillStyle = "rgba(255,255,255,.45)";
+  ctx.font = '800 18px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.fillText("—", W / 2, 28);
+  ctx.font = '700 10px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  ctx.fillStyle = "rgba(255,255,255,.4)";
+  ctx.fillText(`TO ${WIN_SCORE}`, W / 2, 46);
+
+  // scoring flash
+  if (world.flashT > 0) {
+    ctx.globalAlpha = Math.max(0, world.flashT / GOAL_FLASH_FRAMES) * 0.5;
+    ctx.fillStyle = world.flashWho === "player" ? "#35d0ff" : "#ff4d6d";
+    ctx.fillRect(PLAY_L, PLAY_T, PLAY_R - PLAY_L, PLAY_B - PLAY_T);
     ctx.globalAlpha = 1;
   }
 
-  if (world.phase === "serve") {
-    ctx.fillStyle = "rgba(255,255,255,.7)";
+  // puck trail
+  for (let i = 0; i < world.trail.length; i++) {
+    const point = world.trail[i];
+    const ratio = i / Math.max(1, world.trail.length);
+    ctx.globalAlpha = ratio * 0.28;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, PUCK_R * (0.35 + ratio * 0.5), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // mallets
+  const drawMallet = (
+    mallet: AirHockeyWorld["player"],
+    main: string,
+    highlight: string,
+  ) => {
+    ctx.save();
+    ctx.shadowColor = main;
+    ctx.shadowBlur = 14;
+    const gradient = ctx.createRadialGradient(
+      mallet.x - 6,
+      mallet.y - 6,
+      4,
+      mallet.x,
+      mallet.y,
+      PAD_R,
+    );
+    gradient.addColorStop(0, highlight);
+    gradient.addColorStop(1, main);
+    ctx.fillStyle = gradient;
+    ctx.beginPath();
+    ctx.arc(mallet.x, mallet.y, PAD_R, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = "rgba(255,255,255,.5)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(mallet.x, mallet.y, PAD_R - 3, 0, Math.PI * 2);
+    ctx.stroke();
+  };
+  drawMallet(world.ai, "#ff4d6d", "#ffb3c1");
+  drawMallet(world.player, "#35d0ff", "#b3ecff");
+
+  // puck
+  ctx.save();
+  ctx.shadowColor = "#fff";
+  ctx.shadowBlur = 10;
+  ctx.fillStyle = "#f2f6ff";
+  ctx.beginPath();
+  ctx.arc(world.puck.x, world.puck.y, PUCK_R + 1.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.fillStyle = "#131a2e";
+  ctx.beginPath();
+  ctx.arc(world.puck.x, world.puck.y, PUCK_R * 0.4, 0, Math.PI * 2);
+  ctx.fill();
+
+  // serve hint
+  if (world.phase === "ready") {
+    ctx.fillStyle = "rgba(255,255,255,.75)";
     ctx.font = "600 13px -apple-system, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("CLICK OR PRESS SPACE TO LAUNCH", W / 2, PADDLE_Y - 36);
+    ctx.fillText(
+      "CLICK, PRESS SPACE OR TAP START",
+      W / 2,
+      H - 38,
+    );
   }
 }
 
 export default function Game() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const worldRef = useRef<BreakoutWorld | null>(null);
-  const keysRef = useRef<InputState>({ left: false, right: false });
+  const worldRef = useRef<AirHockeyWorld | null>(null);
+  const keysRef = useRef<AirHockeyInput>({
+    left: false,
+    right: false,
+    up: false,
+    down: false,
+  });
   const bestRef = useRef(0);
   const mutedRef = useRef(false);
   const audioRef = useRef<AudioContext | null>(null);
 
   const best = useGameStore((state) => state.best);
   const muted = useGameStore((state) => state.muted);
+  const difficulty = useGameStore((state) => state.difficulty);
   const setBest = useGameStore((state) => state.setBest);
   const toggleMuted = useGameStore((state) => state.toggleMuted);
+  const setDifficultyStore = useGameStore((state) => state.setDifficulty);
 
-  const [hud, setHud] = useState({ score: 0, level: 1, lives: 3 });
-  const [phase, setPhase] = useState<GamePhase>("ready");
-  const [final, setFinal] = useState<GameResult | null>(null);
+  const [phase, setPhase] = useState<AirHockeyWorld["phase"]>("ready");
+  const [playerScore, setPlayerScore] = useState(0);
+  const [aiScore, setAiScore] = useState(0);
+  const [final, setFinal] = useState<AirHockeyResult | null>(null);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -198,24 +281,30 @@ export default function Game() {
   );
 
   const playEvent = useCallback(
-    (event: BreakoutEvent) => {
+    (event: AirHockeyEvent) => {
       switch (event.type) {
         case "paddle":
-          beep(440, 0.06, "square", 0.08);
+          beep(420, 0.05, "square", 0.07);
           break;
         case "wall":
-          beep(320, 0.04, "sine", 0.05);
+          beep(240, 0.035, "sine", 0.045);
           break;
-        case "brick":
-          beep(520 + (event.row ?? 0) * 60, 0.06, "square", 0.07);
+        case "score":
+          [660, 880].forEach((freq, index) => {
+            window.setTimeout(() => beep(freq, 0.14, "triangle", 0.09), index * 90);
+          });
+          break;
+        case "concede":
+          beep(200, 0.2, "sawtooth", 0.1);
+          break;
+        case "win":
+          [523, 659, 784, 1046].forEach((freq, index) => {
+            window.setTimeout(() => beep(freq, 0.18, "triangle", 0.09), index * 100);
+          });
           break;
         case "lose":
-          beep(200, 0.25, "sawtooth", 0.13);
-          window.setTimeout(() => beep(120, 0.35, "sawtooth", 0.12), 140);
-          break;
-        case "level":
-          [523, 659, 784].forEach((freq, index) => {
-            window.setTimeout(() => beep(freq, 0.14, "sine", 0.1), index * 110);
+          [420, 330, 250].forEach((freq, index) => {
+            window.setTimeout(() => beep(freq, 0.22, "sawtooth", 0.1), index * 140);
           });
           break;
       }
@@ -223,38 +312,38 @@ export default function Game() {
     [beep],
   );
 
-  const sync = useCallback((world: BreakoutWorld) => {
-    setHud((previous) =>
-      previous.score === world.score &&
-      previous.level === world.level &&
-      previous.lives === world.lives
-        ? previous
-        : { score: world.score, level: world.level, lives: world.lives },
+  const sync = useCallback((world: AirHockeyWorld) => {
+    setPlayerScore((previous) =>
+      previous === world.playerScore ? previous : world.playerScore,
+    );
+    setAiScore((previous) =>
+      previous === world.aiScore ? previous : world.aiScore,
     );
     setPhase((previous) => (previous === world.phase ? previous : world.phase));
   }, []);
 
   const startGame = useCallback(() => {
-    const world = startWorld(bestRef.current);
-    worldRef.current = world;
-    setHud({ score: 0, level: 1, lives: 3 });
+    const world = worldRef.current;
+    if (world) {
+      startMatch(world);
+    } else {
+      const fresh = createWorld({
+        diff: useGameStore.getState().difficulty,
+        best: bestRef.current,
+      });
+      worldRef.current = fresh;
+      startMatch(fresh);
+    }
     setFinal(null);
     setCopied(false);
-    setPhase("serve");
-  }, []);
-
-  const continueLevel = useCallback(() => {
-    const world = worldRef.current;
-    if (!world) return;
-    prepareServe(world);
-    setPhase("serve");
+    setPhase("playing");
   }, []);
 
   const shareScore = useCallback(async () => {
     const world = worldRef.current;
     if (!world) return;
 
-    const text = `Breakout — ${world.score} points (Level ${world.level})\n${window.location.href}`;
+    const text = `Air Hockey — ${world.playerScore}:${world.aiScore}\n${window.location.href}`;
 
     const done = () => {
       setCopied(true);
@@ -292,19 +381,24 @@ export default function Game() {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const context = canvas.getContext("2d");
+    if (!context) return;
 
     const fit = () => {
       const dpr = window.devicePixelRatio || 1;
       canvas.width = W * dpr;
       canvas.height = H * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      context.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     fit();
     window.addEventListener("resize", fit);
 
-    if (!worldRef.current) worldRef.current = createWorld(bestRef.current);
+    if (!worldRef.current) {
+      worldRef.current = createWorld({
+        diff: useGameStore.getState().difficulty,
+        best: bestRef.current,
+      });
+    }
 
     let last = performance.now();
     let raf = 0;
@@ -320,7 +414,7 @@ export default function Game() {
       try {
         const { events, result } = step(world, dt, keysRef.current);
         for (const event of events) playEvent(event);
-        drawBreakout(ctx, world);
+        drawAirHockey(context, world);
 
         if (result) {
           setFinal(result);
@@ -334,6 +428,7 @@ export default function Game() {
     };
 
     raf = requestAnimationFrame(loop);
+
     const onVisibility = () => {
       last = performance.now();
     };
@@ -346,27 +441,29 @@ export default function Game() {
     };
   }, [playEvent, setBest, sync]);
 
-  const pointerX = (clientX: number) => {
+  const pointerPosition = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
-    if (!canvas) return 0;
+    if (!canvas) return { x: W / 2, y: H / 2 };
     const rect = canvas.getBoundingClientRect();
-    return ((clientX - rect.left) / rect.width) * W;
+    return {
+      x: ((clientX - rect.left) / rect.width) * W,
+      y: ((clientY - rect.top) / rect.height) * H,
+    };
   };
 
-  const movePaddleTo = (world: BreakoutWorld, x: number) => {
-    const nextX = Math.max(
-      PLAY_L,
-      Math.min(PLAY_R - PADDLE_W, x - PADDLE_W / 2),
-    );
-    world.paddle.vx = (nextX - world.paddle.x) * 0.25;
-    world.paddle.x = nextX;
+  const movePlayerTo = (world: AirHockeyWorld, x: number, y: number) => {
+    const column = Math.max(PLAY_L + PAD_R, Math.min(PLAY_R - PAD_R, x));
+    const row = Math.max(H / 2 + PAD_R, Math.min(PLAY_B - PAD_R, y));
+    world.player.x = column;
+    world.player.y = row;
   };
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const world = worldRef.current;
     if (!world) return;
-    if (world.phase !== "serve" && world.phase !== "playing") return;
-    movePaddleTo(world, pointerX(event.clientX));
+    if (world.phase !== "playing" && world.phase !== "paused") return;
+    const point = pointerPosition(event.clientX, event.clientY);
+    movePlayerTo(world, point.x, point.y);
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -375,45 +472,53 @@ export default function Game() {
     const world = worldRef.current;
     if (!world) return;
 
-    if (world.phase === "serve") {
-      launch(world);
-      playEvent({ type: "paddle" });
-    } else if (world.phase === "playing") {
-      movePaddleTo(world, pointerX(event.clientX));
+    if (world.phase === "ready") {
+      startGame();
+      return;
     }
+    if (world.phase !== "playing" && world.phase !== "paused") return;
+
+    const point = pointerPosition(event.clientX, event.clientY);
+    movePlayerTo(world, point.x, point.y);
   };
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code === "ArrowLeft" || event.code === "KeyA") {
+      const code = event.code;
+      if (code === "ArrowLeft" || code === "KeyA") {
         keysRef.current.left = true;
         event.preventDefault();
-      }
-      if (event.code === "ArrowRight" || event.code === "KeyD") {
+      } else if (code === "ArrowRight" || code === "KeyD") {
         keysRef.current.right = true;
         event.preventDefault();
+      } else if (code === "ArrowUp" || code === "KeyW") {
+        keysRef.current.up = true;
+        event.preventDefault();
+      } else if (code === "ArrowDown" || code === "KeyS") {
+        keysRef.current.down = true;
+        event.preventDefault();
+      } else if (code === "Space" || code === "Enter") {
+        event.preventDefault();
+        const world = worldRef.current;
+        if (!world) return;
+        if (world.phase === "ready" || world.phase === "over") startGame();
+      } else if (code === "KeyR") {
+        startGame();
+      } else if (code === "Digit1" || code === "Digit2" || code === "Digit3") {
+        const index = Number(code.replace("Digit", "")) - 1;
+        if (index >= 0 && index <= 2) {
+          setDifficultyStore(index as DifficultyId);
+          if (worldRef.current) setDifficulty(worldRef.current, index);
+        }
       }
-      if (event.code !== "Space") return;
-
-      event.preventDefault();
-      const world = worldRef.current;
-      if (!world) return;
-
-      if (world.phase === "ready") startGame();
-      else if (world.phase === "serve") {
-        launch(world);
-        playEvent({ type: "paddle" });
-      } else if (world.phase === "over") startGame();
-      else if (world.phase === "levelup") continueLevel();
     };
 
     const onKeyUp = (event: KeyboardEvent) => {
-      if (event.code === "ArrowLeft" || event.code === "KeyA") {
-        keysRef.current.left = false;
-      }
-      if (event.code === "ArrowRight" || event.code === "KeyD") {
-        keysRef.current.right = false;
-      }
+      const code = event.code;
+      if (code === "ArrowLeft" || code === "KeyA") keysRef.current.left = false;
+      if (code === "ArrowRight" || code === "KeyD") keysRef.current.right = false;
+      if (code === "ArrowUp" || code === "KeyW") keysRef.current.up = false;
+      if (code === "ArrowDown" || code === "KeyS") keysRef.current.down = false;
     };
 
     window.addEventListener("keydown", onKeyDown);
@@ -422,7 +527,13 @@ export default function Game() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
     };
-  }, [startGame, playEvent, continueLevel]);
+  }, [startGame, setDifficultyStore]);
+
+  const selectDifficulty = (id: DifficultyId) => {
+    setDifficultyStore(id);
+    const world = worldRef.current;
+    if (world) setDifficulty(world, id);
+  };
 
   return (
     <div
@@ -436,16 +547,16 @@ export default function Game() {
 
       <div className="hud">
         <div className="hud-item">
-          <small>SCORE</small>
-          <span>{hud.score}</span>
+          <small>YOU</small>
+          <span>{playerScore}</span>
+        </div>
+        <div className="hud-item accent">
+          <small>FIRST TO {WIN_SCORE}</small>
+          <span>🏒</span>
         </div>
         <div className="hud-item">
-          <small>LEVEL</small>
-          <span>{hud.level}</span>
-        </div>
-        <div className="hud-item">
-          <small>LIVES</small>
-          <span>{"❤".repeat(Math.max(0, hud.lives))}</span>
+          <small>AI</small>
+          <span>{aiScore}</span>
         </div>
       </div>
 
@@ -463,19 +574,33 @@ export default function Game() {
 
       {phase === "ready" && (
         <div className="overlay">
-          <div className="icon-big">🧱</div>
+          <div className="icon-big">🏒</div>
           <div className="title">
-            <span>BREAKOUT</span>
-            <span className="sub">SMASH EVERY BRICK</span>
+            <span>AIR HOCKEY</span>
+            <span className="sub">TOP-DOWN TABLE HOCKEY</span>
           </div>
           <div className="tip">
-            Move with <b>mouse</b> / <b>touch</b> / <b>arrow keys</b>
+            Drag your mallet with <b>mouse</b> / <b>touch</b> / <b>arrow keys</b>
             <br />
-            Click or press <b>SPACE</b> to launch
+            Hit the puck with a <b>moving mallet</b> — first to <b>{WIN_SCORE} goals</b> wins
           </div>
-          <div className="best">
-            {best > 0 ? `Best: ${best}` : "First time!"}
+          <div className="diffs" role="radiogroup" aria-label="Difficulty">
+            {DIFFICULTIES.map((option, index) => (
+              <button
+                key={option.label}
+                className={index === difficulty ? "diff-btn active" : "diff-btn"}
+                type="button"
+                aria-pressed={index === difficulty}
+                onClick={(event) => {
+                  event.currentTarget.blur();
+                  selectDifficulty(index as DifficultyId);
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
           </div>
+          <div className="best">{best > 0 ? `Best: ${best} goals` : "First time!"}</div>
           <div className="btn-row">
             <button
               className="btn-primary"
@@ -493,10 +618,16 @@ export default function Game() {
 
       {phase === "over" && final && (
         <div className="overlay">
-          <div className="medal">{final.medal}</div>
-          <div className="score-final">{final.score}</div>
+          <div className="medal">{final.won ? "👑" : "🤖"}</div>
+          <div className="title" style={{ fontSize: "clamp(20px, 6.4cqi, 32px)" }}>
+            <span>{final.won ? "YOU WIN!" : "AI WINS"}</span>
+          </div>
+          <div className="score-final">
+            {final.playerScore} : {final.aiScore}
+            <small>FINAL SCORE</small>
+          </div>
           {final.isRecord && <div className="new-record">🏆 NEW RECORD!</div>}
-          <div className="best">Best: {final.best}</div>
+          <div className="best">Best: {final.best} goals</div>
           <div className="btn-row">
             <button
               className="btn-primary"
@@ -517,28 +648,6 @@ export default function Game() {
               }}
             >
               {copied ? "Copied!" : "SHARE SCORE"}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {phase === "levelup" && (
-        <div className="overlay">
-          <div className="medal">⚡</div>
-          <div className="title" style={{ fontSize: 30 }}>
-            LEVEL {hud.level}
-          </div>
-          <div className="tip">Ball gets faster. Bricks get tougher.</div>
-          <div className="btn-row">
-            <button
-              className="btn-primary"
-              type="button"
-              onClick={(event) => {
-                event.currentTarget.blur();
-                continueLevel();
-              }}
-            >
-              CONTINUE
             </button>
           </div>
         </div>
