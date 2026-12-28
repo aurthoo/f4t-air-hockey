@@ -1,15 +1,16 @@
-# Breakout - Free4Talk External App
+# Air Hockey - Free4Talk External App
 
-**Breakout** is a React-based brick breaker game built as an External App for [Free4Talk](https://free4talk.com). A paddle deflects a ball to smash brick walls; the game has three lives and endless levels. It runs inside an iframe within Free4Talk rooms, communicating through the Free4Talk Integration Protocol.
+**Air Hockey** is a React-based top-down table hockey game built as an External App for [Free4Talk](https://free4talk.com). A mallet deflects a puck toward the AI goal; the first player to 7 goals wins. It runs inside an iframe within Free4Talk rooms, communicating through the Free4Talk Integration Protocol.
 
 ## Overview
 
-Breakout is a classic arcade brick breaker. Move the paddle with the mouse, touch, or arrow keys, launch the ball with a click or `SPACE`, and keep it in play to clear each board. The game features:
+Air Hockey is a top-down table hockey duel. Drag your mallet with the mouse, touch, or arrow keys, and hit the puck with a moving mallet to shoot at an angle — the mallet's velocity transfers to the puck. The game features:
 
-- **Endless levels** with more brick rows and a faster ball each level
-- **Angle-based paddle hits** — where you hit the ball changes its rebound angle
-- **Score, level, and lives HUD** with a brick-shatter particle effect
-- **Best score persistence** and a new-record badge
+- **First to 7 goals** — first to reach seven goals wins the match
+- **Three difficulty levels** — EASY / MEDIUM / HARD AI with different speed, tracking, prediction, and error
+- **Angle-based puck shots** — mallet velocity is transferred to the puck, so fast, angled hits shoot the puck
+- **Goal flash and puck trail** — visual feedback on every goal
+- **Best goals persistence** and a new-record badge
 - **Sound toggle** and automatic muting when the room is minimized
 - **Share score** via clipboard
 - **Responsive canvas** for desktop and mobile
@@ -46,21 +47,21 @@ pnpm preview
 ### Project Structure
 
 ```
-f4t-breakout/
+f4t-air-hockey/
 ├── src/
 │   ├── App.tsx               # Root component with Free4Talk integration
 │   ├── App.css               # Layout, canvas, HUD, overlays
 │   ├── main.tsx              # React root rendering
-│   ├── components/Game.tsx   # Breakout canvas, input, loop, HUD, audio
+│   ├── components/Game.tsx   # Air Hockey canvas, input, loop, HUD, audio
 │   ├── store/free4talkStore.ts # Free4Talk participant and room state
-│   ├── store/gameStore.ts     # Zustand store (best score, mute state)
-│   └── utils/breakout.ts     # Pure game constants, types, and logic
+│   ├── store/gameStore.ts    # Zustand store (best goals, difficulty, mute state)
+│   └── utils/airhockey.ts    # Pure game constants, types, and logic
 ├── public/
 │   ├── free4talk.js          # Free4Talk API library
 │   ├── icon.png              # 48×48 app icon
 │   └── favicon.svg
 ├── tests/
-│   ├── breakout.test.ts      # Pure logic tests
+│   ├── airhockey.test.ts    # Pure logic tests
 │   ├── free4talkStore.test.mjs
 │   └── responsive-layout.test.mjs
 ├── vite.config.ts            # Vite configuration
@@ -90,7 +91,7 @@ Key event listeners in `App.tsx`:
 - `free4talk:ready` - Initialization complete
 - `free4talk:message` - Message from another participant
 
-The pure game logic lives in `src/utils/breakout.ts`; `Game.tsx` owns only the canvas, rAF loop, input, HUD, overlays, and audio. This keeps the rules testable with `pnpm test`.
+The pure game logic lives in `src/utils/airhockey.ts`; `Game.tsx` owns only the canvas, rAF loop, input, HUD, overlays, and audio. This keeps the rules testable with `pnpm test`.
 
 ### Testing Locally
 
@@ -105,9 +106,9 @@ The pure game logic lives in `src/utils/breakout.ts`; `Game.tsx` owns only the c
    - `free4talk:me` event received with participant ID
    - `free4talk:participant-list` updated correctly
    - `free4talk:display-mode` handled (audio mutes when minimized)
-   - START launches the ball; the paddle tracks the mouse/touch/arrow keys
-   - Score increases as bricks break; the game-over overlay shows after the third lost life
-   - PLAY AGAIN resets; best and mute persist across reload
+   - START launches the puck; the mallet tracks the mouse/touch/arrow keys
+   - Score increases as goals are scored; the game-over overlay appears when either side reaches 7 goals
+   - PLAY AGAIN resets; best and difficulty persist across reload
 
 ### Publishing Requirements
 
@@ -128,8 +129,8 @@ Send email to: `free4talk.help@gmail.com`
 ```
 Subject: Request to Publish an External App on Free4Talk
 
-App Name: Breakout
-App Description: A React-based brick breaker where a paddle smashes bricks through endless levels.
+App Name: Air Hockey
+App Description: A React-based top-down table hockey game vs AI — drag the mallet and score first to 7 goals.
 GitHub Username: your-username
 GitHub Repository: your-repo
 App Path: /
