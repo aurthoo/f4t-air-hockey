@@ -34,12 +34,11 @@ and game UI.
 
 - Canvas stays **480×640** (0.75 aspect) so the responsive-layout rules and the Free4Talk shell
   don't churn. The source's 400×640 is not used.
-- The Air Hockey source file is not fully fetchable from this environment (network policy blocks
-  the raw page). Mechanics are ported from the source's visible structure; exact tuning constants
-  (puck radius/speed caps, AI difficulty values, goal geometry) are re-derived so behavior matches
-  the source's design (first to 7, 3 difficulties, flash/trail, share, best-goals + difficulty
-  persistence). If fidelity to specific constants matters, the user can drop the file into the
-  workspace and the port can be tightened.
+- Tuning is ported from `mashukui/web-games/air-hockey/index.html` and scaled to the repo's 480×640
+  canvas: puck 13, mallet 31, goal half-width 89, max speed 15, min speed 5, 6 substeps, AI speeds
+  5.5 / 7.2 / 9.4 with the source's track/predict/error curves, and a 66-frame goal pause. The repo
+  keeps its own gradient background, starfield, and DOM HUD; the source's canvas drawing is the
+  mechanical reference.
 - Best is **player's highest goals in a match** (win by 7, or lose at whatever the player reached),
   persisted in the same game store next to mute.
 - Existing Free4Talk store and event flow preserved exactly.

@@ -55,7 +55,7 @@ describe("air hockey setup", () => {
     expect(world.puck.vy).toBeLessThan(0);
   });
 
-  test("startMatch resets to zero and serves toward the AI", () => {
+  test("startMatch resets to zero and serves the puck from the center", () => {
     const world = createWorld({ diff: 1, best: 10 });
     world.playerScore = 4;
     world.aiScore = 3;
@@ -66,8 +66,7 @@ describe("air hockey setup", () => {
     expect(world.started).toBe(true);
     expect(world.playerScore).toBe(0);
     expect(world.aiScore).toBe(0);
-    expect(world.puck.vy).toBeLessThan(0);
-    expect(world.aiScore).toBe(0);
+    expect(Math.abs(world.puck.vy)).toBeGreaterThan(0);
   });
 });
 

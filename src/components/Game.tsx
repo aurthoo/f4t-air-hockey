@@ -88,24 +88,37 @@ function drawAirHockey(
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.beginPath();
-  ctx.arc(W / 2, midY, 56, 0, Math.PI * 2);
+  ctx.arc(W / 2, midY, 70, 0, Math.PI * 2);
   ctx.stroke();
 
   // goal mouths
   const drawGoal = (top: boolean) => {
-    const goalY = top ? PLAY_T - 8 : PLAY_B - 12;
-    const gradient = ctx.createLinearGradient(0, goalY, 0, goalY + 36);
-    gradient.addColorStop(0, "rgba(53, 208, 255, 0.02)");
-    gradient.addColorStop(1, "rgba(53, 208, 255, 0.14)");
-    ctx.fillStyle = gradient;
-    roundedRect(ctx, W / 2 - GOAL_HW, goalY, GOAL_HW * 2, 40, 8);
+    const color = top ? "#ff4d6d" : "#35d0ff";
+
+    // soft mouth glow
+    ctx.save();
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = color;
+    roundedRect(
+      ctx,
+      W / 2 - GOAL_HW,
+      top ? PLAY_T - 20 : PLAY_B - 24,
+      GOAL_HW * 2,
+      44,
+      10,
+    );
     ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,.35)";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(W / 2 - GOAL_HW, top ? PLAY_T : PLAY_B);
-    ctx.lineTo(W / 2 + GOAL_HW, top ? PLAY_T : PLAY_B);
-    ctx.stroke();
+    ctx.restore();
+
+    // colored goal bar along the end line
+    const barY = top ? PLAY_T - 2 : PLAY_B - 5;
+    ctx.fillStyle = color;
+    roundedRect(ctx, W / 2 - GOAL_HW, barY, GOAL_HW * 2, 7, 3.5);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(255,255,255,.55)";
+    roundedRect(ctx, W / 2 - GOAL_HW + 6, barY + 2, GOAL_HW * 2 - 12, 3, 1.5);
+    ctx.fill();
   };
   drawGoal(true);
   drawGoal(false);
@@ -192,6 +205,11 @@ function drawAirHockey(
   ctx.fillStyle = "#131a2e";
   ctx.beginPath();
   ctx.arc(world.puck.x, world.puck.y, PUCK_R * 0.4, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "rgba(255,255,255,.75)";
+  ctx.beginPath();
+  ctx.arc(world.puck.x - 2.6, world.puck.y - 2.6, 2.8, 0, Math.PI * 2);
   ctx.fill();
 
   // serve hint
@@ -600,7 +618,11 @@ export default function Game() {
               </button>
             ))}
           </div>
-          <div className="best">{best > 0 ? `Best: ${best} goals` : "First time!"}</div>
+          <div className="best">
+            {best > 0
+              ? `Best: ${best} ${best === 1 ? "goal" : "goals"}`
+              : "First time!"}
+          </div>
           <div className="btn-row">
             <button
               className="btn-primary"
@@ -627,7 +649,9 @@ export default function Game() {
             <small>FINAL SCORE</small>
           </div>
           {final.isRecord && <div className="new-record">🏆 NEW RECORD!</div>}
-          <div className="best">Best: {final.best} goals</div>
+          <div className="best">
+            Best: {final.best} {final.best === 1 ? "goal" : "goals"}
+          </div>
           <div className="btn-row">
             <button
               className="btn-primary"

@@ -7,18 +7,18 @@ export const PLAY_R = W - WALL;
 export const PLAY_T = TOP_H;
 export const PLAY_B = H - 14;
 
-export const PUCK_R = 6;
-export const PAD_R = 22;
-export const GOAL_HW = 90;
+export const PUCK_R = 13;
+export const PAD_R = 31;
+export const GOAL_HW = 89;
 export const WIN_SCORE = 7;
 
-export const MAX_SPEED = 10;
-export const MIN_SPEED = 2;
-export const SUBSTEPS = 3;
-export const KEY_SPEED = 7.6;
+export const MAX_SPEED = 15;
+export const MIN_SPEED = 5;
+export const SUBSTEPS = 6;
+export const KEY_SPEED = 9;
 
 const GOAL_FLASH_FRAMES = 26;
-const GOAL_PAUSE_FRAMES = 20;
+const GOAL_PAUSE_FRAMES = 66;
 
 export interface Difficulty {
   label: string;
@@ -29,9 +29,9 @@ export interface Difficulty {
 }
 
 export const DIFFICULTIES: readonly Difficulty[] = [
-  { label: "EASY", aiSpeed: 3.2, track: 0.55, predict: 0.4, err: 14 },
-  { label: "MEDIUM", aiSpeed: 4.6, track: 0.78, predict: 0.6, err: 10 },
-  { label: "HARD", aiSpeed: 6.0, track: 0.92, predict: 0.7, err: 6 },
+  { label: "EASY", aiSpeed: 5.5, track: 0.42, predict: 0.1, err: 55 },
+  { label: "MEDIUM", aiSpeed: 7.2, track: 0.7, predict: 0.35, err: 29 },
+  { label: "HARD", aiSpeed: 9.4, track: 0.92, predict: 0.7, err: 12 },
 ] as const;
 
 export type DifficultyId = 0 | 1 | 2;
@@ -163,9 +163,9 @@ export function startMatch(world: AirHockeyWorld): void {
   world.flashT = 0;
   world.flashWho = null;
   world.pauseT = 0;
-  world.nextServeTowardPlayer = false;
+  world.nextServeTowardPlayer = Math.random() < 0.5;
   resetPositions(world);
-  serve(world, false);
+  serve(world, world.nextServeTowardPlayer);
   world.phase = "playing";
 }
 

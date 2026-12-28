@@ -64,17 +64,17 @@
 - [ ] **Step 3: Implement `src/utils/airhockey.ts`**
   - Start from Breakout's shape (createWorld/step/events/result), re-derive constants to Air Hockey:
     - `W=480, H=640, WALL=10, TOP_H=54, PLAY_L=WALL, PLAY_R=W-WALL, PLAY_T=TOP_H, PLAY_B=H-14`
-    - `PUCK_R=6, PAD_R=22, GOAL_HW = (PLAY_R - PLAY_L) * 0.36`
-    - `MAX_SPEED=10, MIN_SPEED=2, SUBSTEPS=3, WIN_SCORE=7`
-    - `DIFFICULTIES = [{ label:"EASY", aiSpeed:3.2, track:0.55, predict:0.4, err:14 }, { label:"MEDIUM", aiSpeed:4.6, track:0.78, predict:0.6, err:10 }, { label:"HARD", aiSpeed:6.0, track:0.92, predict:0.7, err:6 }]`
+    - `PUCK_R=13, PAD_R=31, GOAL_HW=89` (source 11/26/74 scaled by 480/400)
+    - `MAX_SPEED=15, MIN_SPEED=5, SUBSTEPS=6, WIN_SCORE=7`
+    - `DIFFICULTIES = [{ label:"EASY", aiSpeed:5.5, track:0.42, predict:0.10, err:55 }, { label:"MEDIUM", aiSpeed:7.2, track:0.70, predict:0.35, err:29 }, { label:"HARD", aiSpeed:9.4, track:0.92, predict:0.70, err:12 }]`
   - Implement `step(world, dt, input)`:
     - Apply keyboard input to player mallet (velocity toward input direction, clamp to player half: `H/2 + PAD_R ≤ y ≤ PLAY_B - PAD_R`)
     - Update AI mallet (`aiTarget` rule: if puck in top half and not moving down fast, move to puck, else stand near home point in top half); velocity toward target clamped by `aiSpeed * dt`
     - Update mallet velocity (max 16) and puck movement in `SUBSTEPS` sub-steps with collision checks each sub-step
     - Walls: puck clamps/rebounds at PLAY_L/R and PLAY_T/B (away from goal mouths); goal detection at `y < PLAY_T + PUCK_R` and `y > PLAY_B - PUCK_R` inside the goal mouth band (`|x - W/2| < GOAL_HW`) — scoring events `score`/`concede`
-    - Paddle collision (circle-vs-mallet-disc): resolve by pushing puck out of mallet along法线, reflect puck velocity about the normal, add mallet velocity × 0.9, enforce `MIN_SPEED` after hit
+    - Paddle collision (circle-vs-mallet-disc): resolve by pushing puck out of mallet along the normal, reflect puck velocity about the normal, add mallet velocity × 0.9, enforce `MIN_SPEED` after hit
     - Trail push (max 12)
-    - `score`/`concede` events become phase `paused` with `pauseT = 20` frames; while paused, no AI/puck update but mallet velocity decays; after `pauseT` the puck is served again
+    - `score`/`concede` events become phase `paused` with `pauseT = 66` frames; while paused, no AI/puck update but mallet velocity decays; after `pauseT` the puck is served again
     - Win/loss: at `WIN_SCORE` goals, phase `over` and return `result` via `finalize`
 - [ ] **Step 4: Run tests to verify they pass**
   - Run: `pnpm vitest run tests/airhockey.test.ts`
